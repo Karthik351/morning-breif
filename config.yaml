@@ -1,0 +1,60 @@
+# Morning Briefing — local settings. Edit and reload the page; the server
+# rereads this file when its modification time changes.
+
+location:
+  name: Toronto
+  latitude: 43.6532
+  longitude: -79.3832
+  timezone: America/Toronto
+
+cache:
+  # How long weather, quotes, and RSS stay fresh. Force Refresh ignores this.
+  ttl_seconds: 1800
+
+request_timeout_seconds: 8
+
+tickers:
+  - symbol: AAPL
+    label: Apple
+  - symbol: NVDA
+    label: NVIDIA
+  - symbol: SPY
+    label: S&P 500
+  - symbol: BTC-USD
+    label: Bitcoin
+  - symbol: ETH-USD
+    label: Ether
+
+feeds:
+  - name: Hacker News
+    url: https://hnrss.org/frontpage
+    category: News
+  - name: Lobsters
+    url: https://lobste.rs/rss
+    category: News
+  - name: Cloudflare Blog
+    url: https://blog.cloudflare.com/rss/
+    category: Engineering
+  - name: GitHub Blog
+    url: https://github.blog/feed/
+    category: Engineering
+  - name: LWN.net
+    url: https://lwn.net/headlines/rss
+    category: Engineering
+  - name: Real Python
+    url: https://realpython.com/atom.xml
+    category: Python
+
+links:
+  - label: GitHub
+    href: https://github.com
+  - label: Hacker News
+    href: https://news.ycombinator.com
+  - label: Open-Meteo
+    href: https://open-meteo.com
+  - label: Yahoo Finance
+    href: https://finance.yahoo.com
+  - label: Lobsters
+    href: https://lobste.rs
+  - label: Python docs
+    href: https://docs.python.org/3/

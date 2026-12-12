@@ -1,0 +1,1 @@
+"""Morning Briefing application package."""

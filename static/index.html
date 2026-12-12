@@ -1,0 +1,471 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Morning Briefing</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+      tailwind.config = {
+        darkMode: "class",
+        theme: {
+          extend: {
+            fontFamily: {
+              sans: ["ui-sans-serif", "system-ui", "Segoe UI", "sans-serif"],
+            },
+          },
+        },
+      };
+    </script>
+    <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.8/dist/cdn.min.js"></script>
+    <style>
+      [x-cloak] { display: none !important; }
+      .hour-strip { scrollbar-width: thin; scrollbar-color: #3f3f46 transparent; }
+    </style>
+  </head>
+  <body class="min-h-screen bg-zinc-950 text-zinc-100 antialiased" x-data="briefing()" x-init="boot()" x-cloak>
+    <header class="sticky top-0 z-20 border-b border-zinc-800/80 bg-zinc-950/90 backdrop-blur">
+      <div class="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3">
+        <div>
+          <p class="text-[11px] font-medium uppercase tracking-[0.18em] text-amber-300/80">Local morning desk</p>
+          <h1 class="text-xl font-semibold tracking-tight text-zinc-50">Morning Briefing</h1>
+        </div>
+        <div class="flex flex-wrap items-center gap-3 text-sm text-zinc-400">
+          <div class="text-right">
+            <div class="font-medium text-zinc-200" x-text="clock"></div>
+            <div x-text="dateLabel"></div>
+          </div>
+          <div class="hidden h-8 w-px bg-zinc-800 sm:block"></div>
+          <div class="text-right">
+            <div class="text-zinc-200" x-text="locationName"></div>
+            <div x-text="cacheLabel"></div>
+          </div>
+          <button
+            type="button"
+            class="rounded-md border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-sm font-medium text-zinc-100 hover:border-amber-300/60 hover:text-amber-100 disabled:cursor-wait disabled:opacity-60"
+            :disabled="refreshing"
+            @click="refresh(true)"
+          >
+            <span x-text="refreshing ? 'Refreshing…' : 'Force refresh'"></span>
+          </button>
+        </div>
+      </div>
+      <div class="border-t border-zinc-800/80 bg-zinc-900/60">
+        <div class="mx-auto flex max-w-7xl gap-2 overflow-x-auto px-4 py-2 hour-strip">
+          <template x-if="loading && !markets.length">
+            <p class="py-1 text-sm text-zinc-500">Loading quotes…</p>
+          </template>
+          <template x-for="item in markets" :key="item.symbol">
+            <div class="flex min-w-[9.5rem] items-center justify-between gap-3 rounded-md border border-zinc-800 bg-zinc-950 px-3 py-1.5">
+              <div>
+                <div class="text-[11px] uppercase tracking-wide text-zinc-500" x-text="item.label"></div>
+                <div class="font-medium tabular-nums text-zinc-100" x-text="formatPrice(item)"></div>
+              </div>
+              <div class="text-right text-sm tabular-nums" :class="changeClass(item)">
+                <div x-text="formatChange(item)"></div>
+                <div class="text-[11px]" x-text="item.ok ? item.symbol : 'unavailable'"></div>
+              </div>
+            </div>
+          </template>
+          <template x-if="!loading && marketError">
+            <span class="self-center rounded-full border border-rose-500/40 bg-rose-500/10 px-2 py-1 text-xs text-rose-200" x-text="marketError"></span>
+          </template>
+        </div>
+      </div>
+    </header>
+
+    <main class="mx-auto grid max-w-7xl gap-4 px-4 py-4 lg:grid-cols-12">
+      <p x-show="pageError" class="lg:col-span-12 rounded-md border border-rose-500/40 bg-rose-950/40 px-3 py-2 text-sm text-rose-100" x-text="pageError"></p>
+
+      <section class="rounded-xl border border-zinc-800 bg-zinc-900/70 p-4 lg:col-span-5">
+        <div class="mb-3 flex items-start justify-between gap-3">
+          <div>
+            <h2 class="text-sm font-semibold uppercase tracking-wide text-zinc-400">Weather</h2>
+            <p class="text-xs text-zinc-500" x-text="weatherMeta"></p>
+          </div>
+          <span x-show="weatherError" class="rounded-full border border-rose-500/40 bg-rose-500/10 px-2 py-0.5 text-xs text-rose-200" x-text="weatherError"></span>
+        </div>
+        <template x-if="loading && !weather">
+          <p class="text-sm text-zinc-500">Fetching conditions…</p>
+        </template>
+        <template x-if="weather">
+          <div>
+            <div class="flex items-end justify-between gap-4">
+              <div>
+                <div class="text-5xl font-semibold tabular-nums tracking-tight" x-text="formatTemp(weather.temperature)"></div>
+                <div class="mt-1 text-lg text-zinc-200" x-text="weather.label || 'Conditions unavailable'"></div>
+              </div>
+              <dl class="grid grid-cols-2 gap-x-4 gap-y-1 text-sm">
+                <dt class="text-zinc-500">Feels</dt>
+                <dd class="text-right tabular-nums" x-text="formatTemp(weather.feels_like)"></dd>
+                <dt class="text-zinc-500">Humidity</dt>
+                <dd class="text-right tabular-nums" x-text="weather.humidity == null ? '—' : weather.humidity + '%'"></dd>
+                <dt class="text-zinc-500">Wind</dt>
+                <dd class="text-right tabular-nums" x-text="formatWind(weather)"></dd>
+                <dt class="text-zinc-500">Precip</dt>
+                <dd class="text-right tabular-nums" x-text="weather.precipitation == null ? '—' : weather.precipitation + ' mm'"></dd>
+              </dl>
+            </div>
+            <div class="mt-4">
+              <p class="mb-2 text-xs uppercase tracking-wide text-zinc-500">Next 24 hours</p>
+              <div class="hour-strip flex gap-2 overflow-x-auto pb-1">
+                <template x-for="hour in weather.hours || []" :key="hour.time">
+                  <div class="min-w-[4.4rem] rounded-lg border border-zinc-800 bg-zinc-950 px-2 py-2 text-center">
+                    <div class="text-[11px] text-zinc-500" x-text="hourLabel(hour.time)"></div>
+                    <div class="mt-1 text-sm font-medium tabular-nums" x-text="formatTemp(hour.temperature)"></div>
+                    <div class="mt-1 text-[11px] text-sky-300/90" x-text="hour.precipitation_probability == null ? '—' : hour.precipitation_probability + '%'"></div>
+                  </div>
+                </template>
+              </div>
+            </div>
+          </div>
+        </template>
+        <template x-if="!loading && !weather">
+          <p class="text-sm text-zinc-400">Weather is unavailable right now. The rest of the briefing can still load.</p>
+        </template>
+      </section>
+
+      <section class="rounded-xl border border-zinc-800 bg-zinc-900/70 p-4 lg:col-span-4">
+        <div class="mb-3 flex items-center justify-between gap-3">
+          <div>
+            <h2 class="text-sm font-semibold uppercase tracking-wide text-zinc-400">Top 3 priorities</h2>
+            <p class="text-xs text-zinc-500" x-text="priorityDay ? 'Saved for ' + priorityDay : ''"></p>
+          </div>
+          <button type="button" class="text-xs text-zinc-400 underline-offset-2 hover:text-zinc-200 hover:underline" @click="clearToday()">Clear today</button>
+        </div>
+        <p x-show="priorityError" class="mb-2 rounded-md border border-rose-500/40 bg-rose-500/10 px-2 py-1 text-xs text-rose-200" x-text="priorityError"></p>
+        <ul class="space-y-2">
+          <template x-for="item in priorities" :key="item.slot">
+            <li class="flex items-center gap-2 rounded-lg border border-zinc-800 bg-zinc-950 px-2 py-2">
+              <input
+                type="checkbox"
+                class="h-4 w-4 rounded border-zinc-600 bg-zinc-900 text-amber-400"
+                :checked="item.done"
+                @change="item.done = $event.target.checked; savePriorities()"
+              />
+              <span class="w-4 text-xs text-zinc-500" x-text="item.slot"></span>
+              <input
+                type="text"
+                maxlength="200"
+                class="w-full bg-transparent text-sm text-zinc-100 outline-none placeholder:text-zinc-600"
+                :class="item.done ? 'text-zinc-500 line-through' : ''"
+                placeholder="What has to happen today?"
+                x-model="item.text"
+                @change="savePriorities()"
+              />
+            </li>
+          </template>
+        </ul>
+        <p class="mt-2 text-xs text-zinc-500" x-text="priorityStatus"></p>
+        <div class="mt-4 border-t border-zinc-800 pt-3" x-show="archive.length">
+          <button type="button" class="text-xs uppercase tracking-wide text-zinc-500 hover:text-zinc-300" @click="showArchive = !showArchive">
+            <span x-text="showArchive ? 'Hide earlier days' : 'Earlier days'"></span>
+          </button>
+          <div class="mt-2 space-y-2" x-show="showArchive">
+            <template x-for="entry in archive" :key="entry.day">
+              <div class="rounded-md border border-zinc-800 px-2 py-2">
+                <p class="text-xs text-zinc-500" x-text="entry.day"></p>
+                <ul class="mt-1 space-y-0.5 text-sm text-zinc-300">
+                  <template x-for="item in entry.items.filter(row => row.text)" :key="entry.day + '-' + item.slot">
+                    <li :class="item.done ? 'text-zinc-500 line-through' : ''" x-text="item.slot + '. ' + item.text"></li>
+                  </template>
+                </ul>
+              </div>
+            </template>
+          </div>
+        </div>
+      </section>
+
+      <section class="rounded-xl border border-zinc-800 bg-zinc-900/70 p-4 lg:col-span-3">
+        <h2 class="text-sm font-semibold uppercase tracking-wide text-zinc-400">Quick links</h2>
+        <p class="mt-1 text-xs text-zinc-500">From config.yaml</p>
+        <ul class="mt-3 space-y-1.5">
+          <template x-for="link in links" :key="link.href">
+            <li>
+              <a
+                class="flex items-center justify-between rounded-md border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-200 hover:border-zinc-600 hover:text-white"
+                :href="safeHref(link.href)"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                <span x-text="link.label"></span>
+                <span class="text-zinc-600">↗</span>
+              </a>
+            </li>
+          </template>
+        </ul>
+        <p x-show="!links.length" class="mt-3 text-sm text-zinc-500">No quick links configured.</p>
+      </section>
+
+      <section class="rounded-xl border border-zinc-800 bg-zinc-900/70 p-4 lg:col-span-12">
+        <div class="mb-3 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 class="text-sm font-semibold uppercase tracking-wide text-zinc-400">Tech and news</h2>
+            <p class="text-xs text-zinc-500" x-text="newsMeta"></p>
+          </div>
+          <div class="flex flex-wrap gap-1.5">
+            <button
+              type="button"
+              class="rounded-full border px-2.5 py-1 text-xs"
+              :class="category === 'All' ? 'border-amber-300/50 bg-amber-300/10 text-amber-100' : 'border-zinc-700 text-zinc-400 hover:text-zinc-200'"
+              @click="category = 'All'"
+            >All</button>
+            <template x-for="name in categories" :key="name">
+              <button
+                type="button"
+                class="rounded-full border px-2.5 py-1 text-xs"
+                :class="category === name ? 'border-amber-300/50 bg-amber-300/10 text-amber-100' : 'border-zinc-700 text-zinc-400 hover:text-zinc-200'"
+                @click="category = name"
+                x-text="name"
+              ></button>
+            </template>
+          </div>
+        </div>
+        <div class="mb-3 flex flex-wrap gap-1.5">
+          <template x-for="feed in feeds" :key="feed.name">
+            <span
+              class="rounded-full border px-2 py-0.5 text-[11px]"
+              :class="feed.ok ? 'border-zinc-700 text-zinc-400' : 'border-rose-500/40 bg-rose-500/10 text-rose-200'"
+              :title="feed.error || ''"
+              x-text="feed.ok ? feed.name + ' · ' + feed.count : feed.name + ' · error'"
+            ></span>
+          </template>
+        </div>
+        <p x-show="newsError" class="mb-3 rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-sm text-amber-100" x-text="newsError"></p>
+        <template x-if="loading && !stories.length">
+          <p class="text-sm text-zinc-500">Reading feeds…</p>
+        </template>
+        <ul class="divide-y divide-zinc-800">
+          <template x-for="story in visibleStories" :key="story.link || story.title">
+            <li class="py-2.5">
+              <div class="flex flex-wrap items-baseline justify-between gap-2">
+                <a
+                  class="text-sm font-medium text-zinc-100 hover:text-amber-100"
+                  :href="safeHref(story.link)"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  x-text="story.title"
+                ></a>
+                <span class="text-xs tabular-nums text-zinc-500" x-text="relativeTime(story.published_at)"></span>
+              </div>
+              <p class="mt-0.5 text-xs text-zinc-500">
+                <span x-text="story.source"></span>
+                <span> · </span>
+                <span x-text="story.category"></span>
+              </p>
+              <p class="mt-1 text-sm text-zinc-400" x-show="story.summary" x-text="story.summary"></p>
+            </li>
+          </template>
+        </ul>
+        <p x-show="!loading && !visibleStories.length" class="py-6 text-sm text-zinc-500">No stories in this category yet.</p>
+      </section>
+    </main>
+
+    <script>
+      function briefing() {
+        return {
+          loading: true,
+          refreshing: false,
+          pageError: "",
+          clock: "",
+          dateLabel: "",
+          locationName: "",
+          timezone: "UTC",
+          cacheLabel: "",
+          weather: null,
+          weatherError: "",
+          weatherMeta: "",
+          markets: [],
+          marketError: "",
+          stories: [],
+          feeds: [],
+          categories: [],
+          category: "All",
+          newsError: "",
+          newsMeta: "",
+          links: [],
+          priorities: [
+            { slot: 1, text: "", done: false },
+            { slot: 2, text: "", done: false },
+            { slot: 3, text: "", done: false },
+          ],
+          priorityDay: "",
+          archive: [],
+          showArchive: false,
+          priorityError: "",
+          priorityStatus: "",
+          timer: null,
+          get visibleStories() {
+            if (this.category === "All") return this.stories;
+            return this.stories.filter((story) => story.category === this.category);
+          },
+          boot() {
+            this.tick();
+            this.timer = setInterval(() => this.tick(), 1000);
+            this.refresh(false);
+          },
+          tick() {
+            const zone = this.timezone || "UTC";
+            const now = new Date();
+            this.clock = new Intl.DateTimeFormat("en-CA", {
+              timeZone: zone,
+              hour: "2-digit",
+              minute: "2-digit",
+              second: "2-digit",
+              hour12: false,
+            }).format(now);
+            this.dateLabel = new Intl.DateTimeFormat("en-CA", {
+              timeZone: zone,
+              weekday: "long",
+              month: "short",
+              day: "numeric",
+            }).format(now);
+          },
+          async refresh(force) {
+            this.refreshing = force;
+            this.loading = !this.weather && !this.stories.length;
+            this.pageError = "";
+            try {
+              const response = await fetch(force ? "/api/refresh" : "/api/briefing", {
+                method: force ? "POST" : "GET",
+                headers: { Accept: "application/json" },
+              });
+              if (!response.ok) throw new Error("Briefing request failed (" + response.status + ")");
+              const data = await response.json();
+              this.apply(data);
+            } catch (error) {
+              this.pageError = error instanceof Error ? error.message : "Could not load the briefing.";
+            } finally {
+              this.loading = false;
+              this.refreshing = false;
+            }
+          },
+          apply(data) {
+            this.locationName = data.location?.name || "";
+            this.timezone = data.location?.timezone || "UTC";
+            this.tick();
+            const cacheBits = [];
+            cacheBits.push(data.from_cache ? "Cached" : "Fresh");
+            if (typeof data.elapsed_ms === "number") cacheBits.push(data.elapsed_ms + " ms");
+            if (data.ttl_seconds) cacheBits.push("TTL " + Math.round(data.ttl_seconds / 60) + " min");
+            this.cacheLabel = cacheBits.join(" · ");
+
+            const weather = data.weather || {};
+            this.weather = weather.temperature == null && !(weather.hours || []).length ? null : weather;
+            this.weatherError = weather.ok === false ? weather.error || "Weather unavailable" : weather.stale ? "Stale cache" : "";
+            this.weatherMeta = weather.observed_label
+              ? "Observed " + weather.observed_label + " · " + (weather.timezone || this.timezone)
+              : "Open-Meteo";
+
+            const markets = data.markets || {};
+            this.markets = markets.items || [];
+            this.marketError = markets.ok === false ? markets.error || "Quotes unavailable" : "";
+
+            const news = data.news || {};
+            this.stories = news.items || [];
+            this.feeds = news.feeds || [];
+            this.categories = news.categories || [];
+            this.newsError = news.error || "";
+            this.newsMeta = this.stories.length + " stories · newest first";
+
+            this.links = (data.links || []).filter((link) => this.safeHref(link.href) !== "#");
+            const priorities = data.priorities || {};
+            this.priorityDay = priorities.day || "";
+            this.priorities = priorities.items || this.priorities;
+            this.archive = priorities.archive || [];
+          },
+          async savePriorities() {
+            this.priorityError = "";
+            this.priorityStatus = "Saving…";
+            try {
+              const response = await fetch("/api/priorities", {
+                method: "PUT",
+                headers: { "Content-Type": "application/json", Accept: "application/json" },
+                body: JSON.stringify({ day: this.priorityDay, items: this.priorities }),
+              });
+              if (!response.ok) throw new Error("Could not save priorities");
+              const data = await response.json();
+              this.priorities = data.items;
+              this.archive = data.archive || [];
+              this.priorityStatus = "Saved locally";
+            } catch (error) {
+              this.priorityError = error instanceof Error ? error.message : "Save failed";
+              this.priorityStatus = "";
+            }
+          },
+          async clearToday() {
+            this.priorityError = "";
+            try {
+              const response = await fetch("/api/priorities/archive", {
+                method: "POST",
+                headers: { Accept: "application/json" },
+              });
+              if (!response.ok) throw new Error("Could not clear today's list");
+              const data = await response.json();
+              this.priorities = data.items;
+              this.archive = data.archive || [];
+              this.priorityStatus = "Today cleared. Earlier days stay in the archive.";
+            } catch (error) {
+              this.priorityError = error instanceof Error ? error.message : "Clear failed";
+            }
+          },
+          safeHref(value) {
+            if (!value) return "#";
+            try {
+              const url = new URL(value, window.location.origin);
+              if (url.protocol === "http:" || url.protocol === "https:") return url.href;
+            } catch (error) {
+              return "#";
+            }
+            return "#";
+          },
+          formatTemp(value) {
+            if (value == null) return "—";
+            return Math.round(value) + "°";
+          },
+          formatWind(weather) {
+            if (!weather || weather.wind_speed == null) return "—";
+            const unit = weather.units?.wind || "km/h";
+            return Math.round(weather.wind_speed) + " " + unit;
+          },
+          formatPrice(item) {
+            if (!item || item.price == null) return "—";
+            const digits = item.price >= 1000 ? 0 : 2;
+            return new Intl.NumberFormat("en-CA", {
+              style: "currency",
+              currency: item.currency || "USD",
+              maximumFractionDigits: digits,
+            }).format(item.price);
+          },
+          formatChange(item) {
+            if (!item || item.change_pct == null) return item && !item.ok ? "—" : "0.00%";
+            const sign = item.change_pct > 0 ? "+" : "";
+            return sign + item.change_pct.toFixed(2) + "%";
+          },
+          changeClass(item) {
+            if (!item || item.change_pct == null) return "text-zinc-500";
+            if (item.change_pct > 0) return "text-emerald-400";
+            if (item.change_pct < 0) return "text-rose-400";
+            return "text-zinc-400";
+          },
+          hourLabel(value) {
+            if (!value) return "";
+            const parts = String(value).split("T");
+            return parts[1] ? parts[1].slice(0, 5) : value;
+          },
+          relativeTime(value) {
+            if (!value) return "";
+            const then = Date.parse(value);
+            if (Number.isNaN(then)) return value;
+            const minutes = Math.round((Date.now() - then) / 60000);
+            if (minutes < 1) return "just now";
+            if (minutes < 60) return minutes + "m ago";
+            const hours = Math.round(minutes / 60);
+            if (hours < 36) return hours + "h ago";
+            return Math.round(hours / 24) + "d ago";
+          },
+        };
+      }
+    </script>
+  </body>
+</html>
